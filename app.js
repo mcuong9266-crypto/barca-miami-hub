@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const view = $('#view');
 const S = {
   team: (() => { try { return localStorage.getItem('team') || 'barca'; } catch (e) { return 'barca'; } })(),
-  tab: 'home', data: {}, trends: {}, preds: {}, sel: { match: null, predict: null }, schedMode: 'up', schedTeams: 'both'
+  tab: 'home', data: {}, trends: {}, preds: {}, sel: { match: null, predict: null }, schedMode: 'up', schedTeams: 'both', predMode: 'list'
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const logo = (src, cls = '') => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="${cls}" style="width:34px;height:34px"></div>`;
@@ -14,12 +14,15 @@ let renderToken = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
 
 /* ---------------- theme & nav ---------------- */
+function buildSwitch() {
+  $('#team-switch').innerHTML = Object.values(TEAMS).map(T => `<button data-team="${T.key}"><img src="${teamLogo(T)}" alt="" onerror="this.style.visibility='hidden'">${esc(T.short)}</button>`).join('');
+}
 function applyTheme() {
   const T = TEAMS[S.team], r = document.documentElement.style;
   r.setProperty('--c1', T.c1); r.setProperty('--c2', T.c2); r.setProperty('--acc', T.acc);
   if (S.team === 'miami') { r.setProperty('--c1', '#e8649b'); r.setProperty('--c2', '#1c1c24'); r.setProperty('--acc', '#ffb6d3'); }
   $('#team-switch').dataset.on = S.team;
-  document.querySelectorAll('#team-switch button').forEach(b => b.classList.toggle('on', b.dataset.team === S.team));
+  document.querySelectorAll('#team-switch button').forEach(b => { b.classList.toggle('on', b.dataset.team === S.team); if (b.dataset.team === S.team) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); });
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
 }
 function go(tab, opts = {}) {
@@ -32,6 +35,7 @@ $('#team-switch').addEventListener('click', e => { const b = e.target.closest('b
 $('#tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
 view.addEventListener('click', e => {
   const a = e.target.closest('[data-go]'); if (!a) return;
+  if (a.dataset.mode) S.predMode = a.dataset.mode;
   go(a.dataset.go, { team: a.dataset.team, match: a.dataset.match, predict: a.dataset.predict });
 });
 
@@ -93,7 +97,7 @@ function matchRow(m, { team, showTeam } = {}) {
   const tab = m.completed ? 'match' : 'predict', attr = m.completed ? `data-match="${m.id}"` : `data-predict="${m.id}"`;
   return `<div class="row" data-go="${tab}" data-team="${key}" ${attr}>
     ${logo(m.opp.logo)}
-    <div><div class="nm">${showTeam ? `<span class="tbadge" style="background:${key === 'barca' ? '#a50044' : '#e8649b'}"></span>${esc(T.short)} gặp ` : 'Gặp '}${esc(m.opp.short)}</div>
+    <div><div class="nm">${showTeam ? `<span class="tbadge" style="background:${T.c1}"></span>${esc(T.short)} gặp ` : 'Gặp '}${esc(m.opp.short)}</div>
     <div class="info">${esc(fmtDate(m.date))} · ${esc(m.league)} · ${m.isHome ? '🏠 Sân nhà' : '✈️ Sân khách'}</div></div>
     ${right}</div>`;
 }
@@ -209,7 +213,7 @@ async function render(force) {
 
 async function vHome(force) {
   const key = S.team, T = TEAMS[key], d = await getData(key, force);
-  const live = d.live[0], next = d.upcoming.find(m => m.state === 'pre'), last = d.results.at(-1);
+  const live = d.live[0], next = d.upcoming.find(m => m.state === 'pre' && showMatch(T, m)), last = d.results.at(-1);
   const off = official(d.results), f = form(off, 38);
   const W = off.filter(m => m.result === 'W').length, Dr = off.filter(m => m.result === 'D').length, L = off.filter(m => m.result === 'L').length;
   const gf = off.reduce((s, m) => s + m.gf, 0), ga = off.reduce((s, m) => s + m.ga, 0);
@@ -238,14 +242,13 @@ async function vHome(force) {
     <div class="h" style="margin:14px 0 0"><span class="sub">Phong độ 5 trận gần nhất</span>${formChips(off.slice(-5).map(m => m.result))}</div></div>`;
   const ups = d.upcoming.filter(m => m.state === 'pre').slice(1, 4);
   if (ups.length) h += `<div class="card"><div class="h"><h2>Sắp diễn ra</h2><span class="link" data-go="schedule">Tất cả →</span></div>${ups.map(m => matchRow(m)).join('')}</div>`;
-  const other = key === 'barca' ? 'miami' : 'barca';
-  h += `<div class="card" id="home-other"><div class="h"><h2>${esc(TEAMS[other].short)}</h2><span class="link" data-go="home" data-team="${other}">Chuyển →</span></div>${skel(1)}</div>`;
+  h += `<div class="card" id="home-other"><div class="h"><h2>Các đội khác sắp thi đấu</h2><span class="link" data-go="predict" data-mode="list">Xem dự đoán →</span></div>${skel(1)}</div>`;
   return h;
 }
 async function hydrateHome(tok) {
   const key = S.team, d = S.data[key];
-  const next = d.upcoming.find(m => m.state === 'pre'), last = d.results.at(-1);
-  const other = key === 'barca' ? 'miami' : 'barca';
+  const next = d.upcoming.find(m => m.state === 'pre' && showMatch(TEAMS[key], m)), last = d.results.at(-1);
+  const others = Object.keys(TEAMS).filter(k => k !== key);
   const jobs = [];
   if (next) jobs.push(getPrediction(key, next).then(p => {
     if (tok !== renderToken) return; const el = $('#home-prob'); if (!el) return;
@@ -257,25 +260,24 @@ async function hydrateHome(tok) {
     el.innerHTML = `<div class="tiles t4"><div class="tile"><b>${a.poss != null ? a.poss.toFixed(0) + '%' : '-'}</b><span>Kiểm soát</span></div><div class="tile"><b>${a.a.totalShots ?? '-'}</b><span>Cú sút</span></div><div class="tile"><b>${a.xg.toFixed(1)}</b><span>Bàn thắng kỳ vọng</span></div><div class="tile"><b>${a.rating}</b><span>Điểm trận</span></div></div>
       ${await (async () => { try { const pp = await predictionFor(S.data[key], last), g = gradePrediction(pp, last); return g ? `<div class="ins"><i>🎯</i><div>Dự đoán trước trận: <b>${esc(pickTextFromSnap(TEAMS[key], last.opp, pp))}</b> → ${BADGE[g.level][0]} ${esc(g.label)}${g.ou ? `<br>📏 ${esc(ouText(g.ou))}` : ''}</div></div>` : ''; } catch (e) { return ''; } })()}<div class="sec-title" style="margin-top:14px">📰 Tóm tắt</div>${matchRecap(s, a).slice(0, 3).map(x => `<div class="ins"><i>${x.i}</i><div>${esc(x.t)}</div></div>`).join('')}`;
   }).catch(() => { const el = $('#home-last'); if (el) el.innerHTML = ''; }));
-  jobs.push(getData(other).then(o => {
+  jobs.push(Promise.all(others.map(k => getData(k).then(o => ({ k, m: o.upcoming.find(x => x.state === 'pre' && showMatch(TEAMS[k], x)) })).catch(() => null))).then(list => {
     if (tok !== renderToken) return; const el = $('#home-other'); if (!el) return;
-    const n = o.upcoming[0], l = o.results.at(-1);
-    el.innerHTML = `<div class="h"><h2>${logo(TEAMS[other].key === 'miami' ? 'https://a.espncdn.com/i/teamlogos/soccer/500/20232.png' : 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', '')}</h2><span class="link" data-go="home" data-team="${other}">Xem ${esc(TEAMS[other].short)} →</span></div>
-      ${l ? matchRow(l, { team: other, showTeam: true }) : ''}${n ? matchRow(n, { team: other, showTeam: true }) : ''}`;
-    el.querySelector('.h img')?.setAttribute('style', 'width:28px;height:28px');
-  }).catch(() => { }));
+    const items = list.filter(x => x && x.m).sort((a, b) => new Date(a.m.date) - new Date(b.m.date)).slice(0, 5);
+    el.querySelector('.skel')?.remove();
+    el.insertAdjacentHTML('beforeend', items.map(x => matchRow(x.m, { team: x.k, showTeam: true })).join('') || '<div class="mut">Chưa có lịch.</div>');
+  }));
   await Promise.all(jobs);
 }
 
 async function vSchedule(force) {
-  const keys = S.schedTeams === 'both' ? ['barca', 'miami'] : [S.team];
+  const keys = S.schedTeams === 'both' ? Object.keys(TEAMS) : [S.team];
   const ds = await Promise.all(keys.map(k => getData(k, force).then(d => ({ k, d })).catch(() => null)));
   let list = [];
-  ds.forEach(x => { if (!x) return; const src = S.schedMode === 'up' ? x.d.upcoming : x.d.results.slice().reverse(); list.push(...src.map(m => ({ m, k: x.k }))); });
+  ds.forEach(x => { if (!x) return; const src = S.schedMode === 'up' ? x.d.upcoming : x.d.results.slice().reverse(); list.push(...src.filter(m => showMatch(TEAMS[x.k], m)).map(m => ({ m, k: x.k }))); });
   list.sort((a, b) => S.schedMode === 'up' ? new Date(a.m.date) - new Date(b.m.date) : new Date(b.m.date) - new Date(a.m.date));
   if (S.schedMode === 'res') list = list.slice(0, 40);
   let h = `<div class="seg" id="seg-mode"><button data-v="up" class="${S.schedMode === 'up' ? 'on' : ''}">Sắp tới</button><button data-v="res" class="${S.schedMode === 'res' ? 'on' : ''}">Kết quả</button></div>
-  <div class="seg" id="seg-team"><button data-v="both" class="${S.schedTeams === 'both' ? 'on' : ''}">Cả 2 đội</button><button data-v="one" class="${S.schedTeams === 'one' ? 'on' : ''}">Chỉ ${esc(TEAMS[S.team].short)}</button></div>`;
+  <div class="seg" id="seg-team"><button data-v="both" class="${S.schedTeams === 'both' ? 'on' : ''}">Tất cả đội</button><button data-v="one" class="${S.schedTeams === 'one' ? 'on' : ''}">Chỉ ${esc(TEAMS[S.team].short)}</button></div>`;
   let cur = '', body = '';
   for (const { m, k } of list) {
     const mo = new Date(m.date).toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' });
@@ -340,8 +342,43 @@ async function vMatch(force) {
 }
 
 async function vPredict(force) {
+  const seg = `<div class="seg" id="seg-pred"><button data-v="list" class="${S.predMode === 'list' ? 'on' : ''}">Các trận gần nhất</button><button data-v="detail" class="${S.predMode === 'detail' ? 'on' : ''}">Chi tiết ${esc(TEAMS[S.team].short)}</button></div>`;
+  setTimeout(() => $('#seg-pred')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.predMode = b.dataset.v; render(); } }));
+  return seg + (S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force));
+}
+
+async function vPredictList(force) {
+  const keys = Object.keys(TEAMS);
+  const ds = await Promise.all(keys.map(k => getData(k, force).then(d => ({ k, d })).catch(() => null)));
+  const seen = new Set(); let items = [];
+  ds.forEach(x => { if (x) x.d.upcoming.filter(m => m.state === 'pre' && showMatch(TEAMS[x.k], m)).slice(0, 3).forEach(m => items.push({ k: x.k, m })); });
+  items.sort((a, b) => new Date(a.m.date) - new Date(b.m.date));
+  items = items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, 12);
+  if (!items.length) return '<div class="card empty">Chưa có trận sắp tới.</div>';
+  const preds = await pool(items, 3, it => getPrediction(it.k, it.m));
+  let h = `<div class="mut" style="margin:4px 4px 0">Các trận sắp diễn ra của ${keys.length} đội đang theo dõi, xếp theo giờ bóng lăn gần nhất. Chạm vào một trận để xem phân tích chi tiết.</div>`;
+  let day = '';
+  items.forEach((it, i) => {
+    const p = preds[i], m = it.m, T = TEAMS[it.k];
+    const d = fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit' });
+    if (d !== day) { h += `<div class="day-title">${esc(d)}</div>`; day = d; }
+    const H = m.isHome ? m.me : m.opp, A = m.isHome ? m.opp : m.me;
+    const vars = `--c1:${it.k === 'miami' ? '#e8649b' : T.c1};--c2:${it.k === 'miami' ? '#1c1c24' : T.c2};--acc:${it.k === 'miami' ? '#ffb6d3' : T.acc}`;
+    h += `<div class="card pick-card" style="${vars}" data-go="predict" data-team="${it.k}" data-predict="${m.id}" data-mode="detail">
+      <div class="h" style="margin:0"><span class="chip">⏰ ${esc(new Date(m.date).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))}</span><span class="chip">${esc(m.league)}</span></div>
+      <div class="vs"><div class="t">${logo(H.logo)}${esc(H.short)}</div><div class="mid">GẶP</div><div class="t">${logo(A.logo)}${esc(A.short)}</div></div>
+      ${p ? `<div class="meta" style="font-size:16px;font-weight:800;margin:4px 0 2px">🔮 ${esc(pickText(T, m.opp, p.pr))}</div>${probBar(p.pr.fin, T, m.opp)}
+      ${p.pr.ou ? `<div class="meta">📏 Mốc nhà cái ${fmtLine(p.pr.ou.line)} bàn: dự đoán <b>${ouWord(p.pr.ou.pick)}</b> (${((p.pr.ou.pick === 'over' ? p.pr.ou.pOver : p.pr.ou.pUnder) * 100).toFixed(0)}%)</div>` : ''}
+      <div class="meta">Độ tin cậy ${p.pr.conf}%</div>` : '<div class="mut">Chưa tính được dự đoán.</div>'}
+      ${T.note ? `<div class="mut" style="margin-top:8px">⭐ ${esc(T.short)}: ${esc(T.note)}</div>` : ''}</div>`;
+  });
+  h += `<p class="disc">Năm đội Bournemouth, PSG, Como, Marseille và Real Madrid được thêm ngày 03/12/2026: trong top 6 của 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp), đây là những đội mà mô hình của ứng dụng dự đoán đúng kết quả nhiều nhất ở 10 trận gần nhất, đồng thời có phong độ ổn định. Với 5 đội này, chỉ hiện các trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu 10 trận còn nhỏ, chỉ mang tính tham khảo.</p>`;
+  return h;
+}
+
+async function vPredictDetail(force) {
   const key = S.team, T = TEAMS[key], d = await getData(key, force);
-  const ups = d.upcoming.filter(m => m.state === 'pre').slice(0, 12);
+  const ups = d.upcoming.filter(m => m.state === 'pre' && showMatch(T, m)).slice(0, 12);
   if (!ups.length) return '<div class="card empty">Chưa có trận sắp tới để dự đoán.</div>';
   const m = ups.find(x => x.id === S.sel.predict) || ups[0]; S.sel.predict = m.id;
   const [p, trows] = await Promise.all([getPrediction(key, m), getTrends(key).catch(() => null)]);
@@ -442,8 +479,7 @@ async function openSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   $('#sheet-body').innerHTML = `
     <div class="set"><div>🔔 Thông báo<small>Kết quả + phân tích sau trận, nhắc trước 24h & 1h, lịch tuần</small></div><label class="sw"><input type="checkbox" id="st-notify" ${st.notify && perm === 'granted' ? 'checked' : ''}><span></span></label></div>
-    <div class="set"><div>${logo('https://a.espncdn.com/i/teamlogos/soccer/500/83.png')}</div><div style="flex:1">Barcelona</div><label class="sw"><input type="checkbox" data-t="barca" ${teams.barca !== false ? 'checked' : ''}><span></span></label></div>
-    <div class="set"><div>${logo('https://a.espncdn.com/i/teamlogos/soccer/500/20232.png')}</div><div style="flex:1">Inter Miami</div><label class="sw"><input type="checkbox" data-t="miami" ${teams.miami !== false ? 'checked' : ''}><span></span></label></div>
+    ${Object.values(TEAMS).map(T => `<div class="set"><div>${logo(teamLogo(T))}</div><div style="flex:1">${esc(T.name)}<small>${esc(T.note || '')}</small></div><label class="sw"><input type="checkbox" data-t="${T.key}" ${teams[T.key] !== false ? 'checked' : ''}><span></span></label></div>`).join('')}
     <div class="set" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="st-test">Gửi thử thông báo</button><button class="btn ghost" id="st-check">Kiểm tra trận mới</button></div>
     <div class="mut" style="padding:8px 0">Quyền thông báo: <b>${perm}</b>${last ? ` · Kiểm tra lần cuối: ${new Date(last).toLocaleString('vi-VN')}` : ''}</div>
     ${!standalone ? `<div class="card install">${isIOS ? `<p>📲 <b>Cài lên iPhone:</b> mở bằng Safari → nút <b>Chia sẻ</b> → <b>Thêm vào Màn hình chính</b>. (iOS chỉ cho phép thông báo khi app đã được cài.)</p>` : `<p>📲 <b>Cài ứng dụng</b> lên màn hình chính để nhận thông báo nền và dùng như app thật.</p><button class="btn" id="st-install">Cài đặt</button>`}</div>` : '<div class="mut">✅ Đang chạy dưới dạng ứng dụng đã cài.</div>'}
@@ -504,6 +540,8 @@ function route() {
 window.addEventListener('hashchange', route);
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'nav') { location.hash = e.data.url.split('#')[1] || ''; } });
 
+buildSwitch();
+if (!TEAMS[S.team]) S.team = 'barca';
 applyTheme();
 if (!route()) render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => registerPeriodic()).catch(() => { });

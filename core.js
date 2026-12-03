@@ -6,13 +6,34 @@ const TEAMS = {
   barca: { key: 'barca', id: '83', name: 'Barcelona', short: 'Barça', leagues: ['esp.1'],
            c1: '#a50044', c2: '#004d98', acc: '#edbb00', emoji: '🔵🔴' },
   miami: { key: 'miami', id: '20232', name: 'Inter Miami CF', short: 'Inter Miami', leagues: ['usa.1'],
-           c1: '#f7b5cd', c2: '#2b2b2b', acc: '#f7b5cd', emoji: '🩷🖤' }
+           c1: '#f7b5cd', c2: '#2b2b2b', acc: '#f7b5cd', emoji: '🩷🖤' },
+  // Added 03/12/2026: highest backtest accuracy of the app's own model (last 10 matches) among the
+  // top 6 of 7 European leagues, combined with stable form (points per match and low spread).
+  bournemouth: { key: 'bournemouth', id: '349', name: 'AFC Bournemouth', short: 'Bournemouth', leagues: ['eng.1'], bigOnly: true,
+           c1: '#da291c', c2: '#1a1a1a', acc: '#f5c242', note: 'Dự đoán đúng 9/10 trận, 2,8 điểm/trận, bất bại 10 trận' },
+  psg: { key: 'psg', id: '160', name: 'Paris Saint-Germain', short: 'PSG', leagues: ['fra.1'], bigOnly: true,
+           c1: '#004170', c2: '#da291c', acc: '#ffffff', note: 'Dự đoán đúng 8/10 trận, đúng trên/dưới 8/10, 2,8 điểm/trận' },
+  como: { key: 'como', id: '2572', name: 'Como', short: 'Como', leagues: ['ita.1'], bigOnly: true,
+           c1: '#003da5', c2: '#0b1f4d', acc: '#7fc8ff', note: 'Dự đoán đúng 9/10 trận, 2,4 điểm/trận' },
+  marseille: { key: 'marseille', id: '176', name: 'Marseille', short: 'Marseille', leagues: ['fra.1'], bigOnly: true,
+           c1: '#2faee0', c2: '#0b2d5c', acc: '#ffffff', note: 'Dự đoán đúng 9/10 trận, 2,1 điểm/trận' },
+  realmadrid: { key: 'realmadrid', id: '86', name: 'Real Madrid', short: 'Real Madrid', leagues: ['esp.1'], bigOnly: true,
+           c1: '#00529f', c2: '#1a1a2e', acc: '#febe10', note: 'Dự đoán đúng 8/10 trận, 2,7 điểm/trận' }
 };
+TEAMS.barca.note = 'Đội gốc · dự đoán đúng 8/10 trận gần nhất';
+TEAMS.miami.note = 'Đội gốc';
+// big competitions: top 5 European leagues + European club cups
+const BIG = new Set(['eng.1', 'esp.1', 'ger.1', 'ita.1', 'fra.1', 'uefa.champions', 'uefa.europa', 'fifa.cwc']);
+const showMatch = (T, m) => !T.bigOnly || BIG.has(m.leagueSlug);
+const teamLogo = T => `https://a.espncdn.com/i/teamlogos/soccer/500/${T.id}.png`;
 const KV_CACHE = 'bmh-kv-v1';
 const LEAGUE_VI = {
   'esp.1': 'La Liga', 'usa.1': 'Giải Nhà nghề Mỹ', 'uefa.champions': 'Champions League', 'esp.copa_del_rey': 'Cúp Nhà vua Tây Ban Nha',
   'esp.super_cup': 'Siêu cúp Tây Ban Nha', 'club.friendly': 'Giao hữu', 'concacaf.champions': 'Cúp các câu lạc bộ CONCACAF',
-  'usa.open': 'Cúp quốc gia Mỹ', 'concacaf.leagues.cup': 'Leagues Cup', 'fifa.cwc': 'FIFA Club World Cup', 'uefa.super_cup': 'Siêu cúp châu Âu'
+  'usa.open': 'Cúp quốc gia Mỹ', 'concacaf.leagues.cup': 'Leagues Cup', 'fifa.cwc': 'FIFA Club World Cup', 'uefa.super_cup': 'Siêu cúp châu Âu',
+  'eng.1': 'Ngoại hạng Anh', 'fra.1': 'Ligue 1 (Pháp)', 'por.1': 'Liga Portugal', 'ned.1': 'Eredivisie (Hà Lan)', 'ger.1': 'Bundesliga', 'ita.1': 'Serie A',
+  'uefa.europa': 'Europa League', 'uefa.europa.conf': 'Conference League', 'eng.fa': 'Cúp FA', 'eng.league_cup': 'Cúp Liên đoàn Anh',
+  'fra.coupe_de_france': 'Cúp quốc gia Pháp', 'por.taca.portugal': 'Cúp quốc gia Bồ Đào Nha', 'ned.cup': 'Cúp quốc gia Hà Lan'
 };
 function leagueName(l) { if (!l) return ''; return LEAGUE_VI[l.slug] || l.name || l.shortName || l.abbreviation || ''; }
 
@@ -503,8 +524,8 @@ async function checkAndNotify(show, { force = false } = {}) {
     if (settings.teams && settings.teams[key] === false) continue;
     const T = TEAMS[key];
     let s; try { s = await loadSchedule(key, { ttl: 60000 }); } catch (e) { continue; }
-    const next = s.upcoming.find(m => m.state === 'pre');
-    upcomingAll.push(...s.upcoming.filter(m => m.state === 'pre').map(m => ({ ...m, T })));
+    const next = s.upcoming.find(m => m.state === 'pre' && showMatch(T, m));
+    upcomingAll.push(...s.upcoming.filter(m => m.state === 'pre' && showMatch(T, m)).map(m => ({ ...m, T })));
     const last = s.results[s.results.length - 1];
     if (last && !notified['ft:' + last.id] && Date.now() - new Date(last.date) < 3 * 864e5) {
       let body = `${last.me.short} ${last.gf}-${last.ga} ${last.opp.short} · ${last.league}`;

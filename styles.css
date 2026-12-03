@@ -32,13 +32,11 @@ img { display: block; }
 .icon-btn.spinning { animation: spin 1s linear infinite; }
 
 /* team switch */
-.team-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 6px 16px 4px; padding: 4px; border-radius: 16px; background: var(--card); max-width: 560px; }
-@media (min-width: 600px) { .team-switch { margin: 6px auto 4px; } }
-.team-switch button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; font-weight: 700; font-size: 14px; color: var(--mut); transition: color .3s; }
-.team-switch button.on { color: #fff; }
+.team-switch { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 6px auto 4px; padding: 4px 16px; max-width: 560px; scroll-snap-type: x proximity; }
+.team-switch::-webkit-scrollbar { display: none; }
+.team-switch button { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 13px 8px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 700; font-size: 13.5px; color: var(--mut); transition: all .3s; scroll-snap-align: center; }
+.team-switch button.on { color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); border-color: transparent; box-shadow: 0 8px 22px -8px var(--c1); }
 .team-switch img { width: 22px; height: 22px; object-fit: contain; }
-.pill-bg { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 12px; background: linear-gradient(135deg, var(--c1), var(--c2)); transition: transform .45s cubic-bezier(.6,-0.3,.3,1.4), background .6s; box-shadow: 0 8px 24px -8px var(--c1); }
-.team-switch[data-on="miami"] .pill-bg { transform: translateX(100%); }
 
 /* layout */
 .view { max-width: 560px; margin: 0 auto; padding: 8px 16px 20px; }
@@ -214,3 +212,8 @@ img { display: block; }
 .disc { font-size: 11px; color: var(--mut); text-align: center; margin: 14px 0 0; line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .prob div, .cmp .bars i, .mk .bar i { transition: none; } }
+
+.pick-card { position: relative; overflow: hidden; cursor: pointer; }
+.pick-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: linear-gradient(var(--c1), var(--acc)); }
+.pick-card .vs { margin: 10px 0 4px; } .pick-card .vs .t img { width: 46px; height: 46px; animation: none; }
+.day-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--acc); margin: 20px 4px 0; }
