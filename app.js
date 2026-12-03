@@ -544,7 +544,7 @@ buildSwitch();
 if (!TEAMS[S.team]) S.team = 'barca';
 applyTheme();
 if (!route()) render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => registerPeriodic()).catch(() => { });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => registerPeriodic()).catch(() => { });
 // foreground polling: notifications + live refresh
 setInterval(() => checkAndNotify(showNote).catch(() => { }), 5 * 60 * 1000);
 setTimeout(() => checkAndNotify(showNote).catch(() => { }), 4000);
