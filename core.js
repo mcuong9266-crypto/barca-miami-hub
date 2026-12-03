@@ -1,5 +1,7 @@
 /* Core: data, analysis, prediction, notifications — shared by page and service worker (no DOM). */
-const API = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
+// site.web.api is the host that still answers from Vietnam; site.api is kept as a fallback
+const API = 'https://site.web.api.espn.com/apis/site/v2/sports/soccer';
+const API_FALLBACK = h => h.replace('site.web.api.espn.com', 'site.api.espn.com');
 const TEAMS = {
   barca: { key: 'barca', id: '83', name: 'Barcelona', short: 'Barça', leagues: ['esp.1'],
            c1: '#a50044', c2: '#004d98', acc: '#edbb00', emoji: '🔵🔴' },
@@ -30,7 +32,9 @@ async function fetchJSON(url, { ttl = 300000, store = true } = {}) {
   if (cached && Date.now() - cached.t < ttl) return cached.d;
   try {
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
-    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(tm);
+    let r = await fetch(url, { signal: ctl.signal }).catch(() => null);
+    if (!r || !r.ok) r = await fetch(API_FALLBACK(url), { signal: ctl.signal });
+    clearTimeout(tm);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     if (store) await kvSet(key, { t: Date.now(), d });
