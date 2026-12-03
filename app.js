@@ -217,7 +217,7 @@ async function vHome(force) {
   const off = official(d.results), f = form(off, 38);
   const W = off.filter(m => m.result === 'W').length, Dr = off.filter(m => m.result === 'D').length, L = off.filter(m => m.result === 'L').length;
   const gf = off.reduce((s, m) => s + m.gf, 0), ga = off.reduce((s, m) => s + m.ga, 0);
-  let h = '';
+  let h = `<div class="card" id="home-next"><div class="h"><h2>⏱️ Sắp diễn ra · tất cả đội</h2><span class="link" data-go="predict" data-mode="list">Dự đoán →</span></div>${skel(1)}</div>`;
   if (live) h += `<div class="card hero"><span class="shine"></span><span class="chip live">TRỰC TIẾP · ${esc(live.clock)}</span>
     <div class="vs"><div class="t">${logo(live.isHome ? live.me.logo : live.opp.logo)}${esc(live.isHome ? live.me.short : live.opp.short)}</div>
     <div class="score">${live.isHome ? live.liveGf : live.liveGa} - ${live.isHome ? live.liveGa : live.liveGf}<small>${esc(live.detail)}</small></div>
@@ -242,13 +242,11 @@ async function vHome(force) {
     <div class="h" style="margin:14px 0 0"><span class="sub">Phong độ 5 trận gần nhất</span>${formChips(off.slice(-5).map(m => m.result))}</div></div>`;
   const ups = d.upcoming.filter(m => m.state === 'pre').slice(1, 4);
   if (ups.length) h += `<div class="card"><div class="h"><h2>Sắp diễn ra</h2><span class="link" data-go="schedule">Tất cả →</span></div>${ups.map(m => matchRow(m)).join('')}</div>`;
-  h += `<div class="card" id="home-other"><div class="h"><h2>Các đội khác sắp thi đấu</h2><span class="link" data-go="predict" data-mode="list">Xem dự đoán →</span></div>${skel(1)}</div>`;
   return h;
 }
 async function hydrateHome(tok) {
   const key = S.team, d = S.data[key];
   const next = d.upcoming.find(m => m.state === 'pre' && showMatch(TEAMS[key], m)), last = d.results.at(-1);
-  const others = Object.keys(TEAMS).filter(k => k !== key);
   const jobs = [];
   if (next) jobs.push(getPrediction(key, next).then(p => {
     if (tok !== renderToken) return; const el = $('#home-prob'); if (!el) return;
@@ -260,12 +258,14 @@ async function hydrateHome(tok) {
     el.innerHTML = `<div class="tiles t4"><div class="tile"><b>${a.poss != null ? a.poss.toFixed(0) + '%' : '-'}</b><span>Kiểm soát</span></div><div class="tile"><b>${a.a.totalShots ?? '-'}</b><span>Cú sút</span></div><div class="tile"><b>${a.xg.toFixed(1)}</b><span>Bàn thắng kỳ vọng</span></div><div class="tile"><b>${a.rating}</b><span>Điểm trận</span></div></div>
       ${await (async () => { try { const pp = await predictionFor(S.data[key], last), g = gradePrediction(pp, last); return g ? `<div class="ins"><i>🎯</i><div>Dự đoán trước trận: <b>${esc(pickTextFromSnap(TEAMS[key], last.opp, pp))}</b> → ${BADGE[g.level][0]} ${esc(g.label)}${g.ou ? `<br>📏 ${esc(ouText(g.ou))}` : ''}</div></div>` : ''; } catch (e) { return ''; } })()}<div class="sec-title" style="margin-top:14px">📰 Tóm tắt</div>${matchRecap(s, a).slice(0, 3).map(x => `<div class="ins"><i>${x.i}</i><div>${esc(x.t)}</div></div>`).join('')}`;
   }).catch(() => { const el = $('#home-last'); if (el) el.innerHTML = ''; }));
-  jobs.push(Promise.all(others.map(k => getData(k).then(o => ({ k, m: o.upcoming.find(x => x.state === 'pre' && showMatch(TEAMS[k], x)) })).catch(() => null))).then(list => {
-    if (tok !== renderToken) return; const el = $('#home-other'); if (!el) return;
-    const items = list.filter(x => x && x.m).sort((a, b) => new Date(a.m.date) - new Date(b.m.date)).slice(0, 5);
+  jobs.push(upcomingItems(false, 6).then(async items => {
+    if (tok !== renderToken) return; const el = $('#home-next'); if (!el) return;
+    const preds = await pool(items, 3, it => it.m.state === 'pre' ? getPrediction(it.k, it.m) : null);
+    if (tok !== renderToken) return;
     el.querySelector('.skel')?.remove();
-    el.insertAdjacentHTML('beforeend', items.map(x => matchRow(x.m, { team: x.k, showTeam: true })).join('') || '<div class="mut">Chưa có lịch.</div>');
-  }));
+    el.insertAdjacentHTML('beforeend', items.map((it, i) => { const p = preds[i];
+      return matchRow(it.m, { team: it.k, showTeam: true }) + (p ? `<div class="mut" style="margin:-6px 0 6px 58px">🔮 ${esc(pickText(TEAMS[it.k], it.m.opp, p.pr))}${p.pr.ou ? ` · ${ouWord(p.pr.ou.pick)} ${fmtLine(p.pr.ou.line)} bàn` : ''}</div>` : ''); }).join('') || '<div class="mut">Chưa có lịch.</div>');
+  }).catch(() => { }));
   await Promise.all(jobs);
 }
 
@@ -347,13 +347,19 @@ async function vPredict(force) {
   return seg + (S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force));
 }
 
-async function vPredictList(force) {
+// All followed teams' coming matches, nearest kick-off first (live matches on top), no duplicates
+async function upcomingItems(force, limit = 12) {
   const keys = Object.keys(TEAMS);
   const ds = await Promise.all(keys.map(k => getData(k, force).then(d => ({ k, d })).catch(() => null)));
   const seen = new Set(); let items = [];
-  ds.forEach(x => { if (x) x.d.upcoming.filter(m => m.state === 'pre' && showMatch(TEAMS[x.k], m)).slice(0, 3).forEach(m => items.push({ k: x.k, m })); });
-  items.sort((a, b) => new Date(a.m.date) - new Date(b.m.date));
-  items = items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, 12);
+  ds.forEach(x => { if (x) x.d.upcoming.filter(m => (m.state === 'pre' || m.state === 'in') && showMatch(TEAMS[x.k], m)).slice(0, 3).forEach(m => items.push({ k: x.k, m })); });
+  items.sort((a, b) => (b.m.state === 'in') - (a.m.state === 'in') || new Date(a.m.date) - new Date(b.m.date));
+  return items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, limit);
+}
+
+async function vPredictList(force) {
+  const keys = Object.keys(TEAMS);
+  let items = (await upcomingItems(force, 12)).filter(it => it.m.state === 'pre');
   if (!items.length) return '<div class="card empty">Chưa có trận sắp tới.</div>';
   const preds = await pool(items, 3, it => getPrediction(it.k, it.m));
   let h = `<div class="mut" style="margin:4px 4px 0">Các trận sắp diễn ra của ${keys.length} đội đang theo dõi, xếp theo giờ bóng lăn gần nhất. Chạm vào một trận để xem phân tích chi tiết.</div>`;
