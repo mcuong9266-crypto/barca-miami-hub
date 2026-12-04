@@ -12,13 +12,19 @@ const TEAMS = {
   bournemouth: { key: 'bournemouth', id: '349', name: 'AFC Bournemouth', short: 'Bournemouth', leagues: ['eng.1'], bigOnly: true,
            c1: '#da291c', c2: '#1a1a1a', acc: '#f5c242', note: 'Dự đoán đúng 9/10 trận, 2,8 điểm/trận, bất bại 10 trận' },
   psg: { key: 'psg', id: '160', name: 'Paris Saint-Germain', short: 'PSG', leagues: ['fra.1'], bigOnly: true,
-           c1: '#004170', c2: '#da291c', acc: '#ffffff', note: 'Dự đoán đúng 8/10 trận, đúng trên/dưới 8/10, 2,8 điểm/trận' },
+           c1: '#004170', c2: '#da291c', acc: '#ffffff', note: 'Dự đoán đúng 7/10 trận, đúng trên/dưới 8/10, 2,8 điểm/trận' },
   como: { key: 'como', id: '2572', name: 'Como', short: 'Como', leagues: ['ita.1'], bigOnly: true,
            c1: '#003da5', c2: '#0b1f4d', acc: '#7fc8ff', note: 'Dự đoán đúng 9/10 trận, 2,4 điểm/trận' },
   marseille: { key: 'marseille', id: '176', name: 'Marseille', short: 'Marseille', leagues: ['fra.1'], bigOnly: true,
            c1: '#2faee0', c2: '#0b2d5c', acc: '#ffffff', note: 'Dự đoán đúng 9/10 trận, 2,1 điểm/trận' },
   realmadrid: { key: 'realmadrid', id: '86', name: 'Real Madrid', short: 'Real Madrid', leagues: ['esp.1'], bigOnly: true,
-           c1: '#00529f', c2: '#1a1a2e', acc: '#febe10', note: 'Dự đoán đúng 8/10 trận, 2,7 điểm/trận' }
+           c1: '#00529f', c2: '#1a1a2e', acc: '#febe10', note: 'Dự đoán đúng 9/10 trận, 2,7 điểm/trận' },
+  lazio: { key: 'lazio', id: '112', name: 'Lazio', short: 'Lazio', leagues: ['ita.1'], bigOnly: true,
+           c1: '#5bc2e7', c2: '#0b2a4a', acc: '#ffffff', note: 'Dự đoán đúng 7/10 trận, 2,6 điểm/trận, bất bại 10 trận' },
+  roma: { key: 'roma', id: '104', name: 'AS Roma', short: 'Roma', leagues: ['ita.1'], bigOnly: true,
+           c1: '#8e1f2f', c2: '#3a0d14', acc: '#f0bc42', note: 'Dự đoán đúng 7/10 trận, đúng trên/dưới 8/10, 2,3 điểm/trận' },
+  leipzig: { key: 'leipzig', id: '11420', name: 'RB Leipzig', short: 'Leipzig', leagues: ['ger.1'], bigOnly: true,
+           c1: '#dd0741', c2: '#001f47', acc: '#ffffff', note: 'Dự đoán đúng 6/10 trận, đúng trên/dưới 8/10, 2,2 điểm/trận' }
 };
 TEAMS.barca.note = 'Đội gốc · dự đoán đúng 8/10 trận gần nhất';
 TEAMS.miami.note = 'Đội gốc';

@@ -378,7 +378,7 @@ async function vPredictList(force) {
       <div class="meta">Độ tin cậy ${p.pr.conf}%</div>` : '<div class="mut">Chưa tính được dự đoán.</div>'}
       ${T.note ? `<div class="mut" style="margin-top:8px">⭐ ${esc(T.short)}: ${esc(T.note)}</div>` : ''}</div>`;
   });
-  h += `<p class="disc">Năm đội Bournemouth, PSG, Como, Marseille và Real Madrid được thêm ngày 03/12/2026: trong top 6 của 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp), đây là những đội mà mô hình của ứng dụng dự đoán đúng kết quả nhiều nhất ở 10 trận gần nhất, đồng thời có phong độ ổn định. Với 5 đội này, chỉ hiện các trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu 10 trận còn nhỏ, chỉ mang tính tham khảo.</p>`;
+  h += `<p class="disc">Các đội ngoài Barça và Miami được chọn bằng cách chạy thử mô hình của ứng dụng trên 50 đội đứng đầu 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp): Bournemouth, PSG, Como, Marseille, Real Madrid (thêm ngày 03/12/2026), Lazio, Roma và RB Leipzig (thêm ngày 04/12/2026) là những đội mô hình dự đoán đúng kết quả nhiều nhất ở 10 trận gần nhất, đồng thời có phong độ ổn định. Với các đội này, chỉ hiện các trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu 10 trận còn nhỏ, chỉ mang tính tham khảo.</p>`;
   return h;
 }
 
