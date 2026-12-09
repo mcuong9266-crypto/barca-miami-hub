@@ -172,17 +172,25 @@ function pitch(scorers) {
   });
   return `<svg class="pitch" viewBox="0 0 100 64">${g}</svg><div class="legend"><span><i style="background:var(--acc)"></i>Bàn của ${esc(TEAMS[S.team].short)} (tấn công →)</span><span><i style="background:#e2e8f0"></i>Bàn đối thủ</span></div>`;
 }
+// Only the suggestions that pass the >60% history rules, e.g. "⭐ Barça thắng 2-0 · Dưới 3,5 bàn"
+function tipLine(k, m, pr) {
+  const t = [];
+  if (outcomeStrong(pr.fin)) t.push(esc(pickText(TEAMS[k], m.opp, pr)));
+  if (ouTip(pr.ou)) t.push(`${ouWord(pr.ou.pick)} ${fmtLine(pr.ou.line)} bàn`);
+  return t.length ? '⭐ ' + t.join(' · ') : '';
+}
 const BADGE = { ok: ['✅', '#22c55e'], miss: ['❌', '#ef4444'] };
 function verdictCard(T, m, p, g) {
   if (!p || !g) return '';
-  const [ic, col] = BADGE[g.level];
+  const [ic, col] = g.tip ? BADGE[g.level] : ['➖', '#94a3b8'];
   const src = p.source === 'saved' ? `Đã lưu trước trận lúc ${esc(new Date(p.t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }))}`
     : 'Trận này diễn ra trước khi có ứng dụng — dự đoán được tính lại chỉ bằng dữ liệu có trước giờ bóng lăn (phong độ trước trận và tỉ lệ nhà cái lúc đóng kèo).';
   const res = m.result === 'W' ? 'thắng' : m.result === 'D' ? 'hòa' : 'thua';
-  return `<div class="card" style="border-color:${col}55"><div class="h"><h2>🎯 Dự đoán so với kết quả</h2><span class="chip" style="background:${col}33;color:#fff">${ic} ${esc(g.label)}</span></div>
+  return `<div class="card" style="border-color:${col}55"><div class="h"><h2>🎯 Dự đoán so với kết quả</h2><span class="chip" style="background:${col}33;color:#fff">${ic} ${g.tip ? esc(g.label) : 'Không gợi ý kết quả'}</span></div>
     <div class="tiles t2"><div class="tile"><b>${p.i} - ${p.j}</b><span>Tỉ số tham khảo<br>${esc(pickTextFromSnap(T, m.opp, p))}</span></div><div class="tile"><b>${m.gf} - ${m.ga}</b><span>Kết quả thực tế<br>${esc(T.short)} ${res}</span></div></div>
-    <div class="mk"><span>Kết quả thắng/hòa/thua: dự đoán <b>${esc(p.outcome === 'W' ? T.short + ' thắng' : p.outcome === 'L' ? m.opp.short + ' thắng' : 'Hòa')}</b></span><span></span><b>${g.outcomeOk ? '✅' : '❌'}</b></div>
-    ${g.ou ? `<div class="mk"><span>Trên/dưới mốc nhà cái ${fmtLine(g.ou.line)} bàn: dự đoán <b>${ouWord(g.ou.pick)}</b> (${(g.ou.prob * 100).toFixed(0)}%), thực tế ${g.ou.total} bàn</span><span></span><b>${g.ou.ok == null ? '➖' : g.ou.ok ? '✅' : '❌'}</b></div>` : '<div class="mk"><span class="mut">Trận này không có mốc trên/dưới của nhà cái</span><span></span><b></b></div>'}
+    <div class="mk"><span>Kết quả thắng/hòa/thua: dự đoán <b>${esc(p.outcome === 'W' ? T.short + ' thắng' : p.outcome === 'L' ? m.opp.short + ' thắng' : 'Hòa')}</b></span><span></span><b>${g.tip ? (g.outcomeOk ? '✅' : '❌') : '➖'}</b></div>
+    ${g.tip ? '' : '<div class="mut" style="margin:-4px 0 6px">Xác suất dưới 55% nên trận này không được tính là gợi ý kết quả.</div>'}
+    ${g.ou ? `<div class="mk"><span>Trên/dưới mốc nhà cái ${fmtLine(g.ou.line)} bàn: dự đoán <b>${ouWord(g.ou.pick)}</b> (${(g.ou.prob * 100).toFixed(0)}%), thực tế ${g.ou.total} bàn</span><span></span><b>${g.ou.ok == null ? '➖' : g.ou.ok ? '✅' : '❌'}</b></div>` : '<div class="mk"><span class="mut">Trận này không có gợi ý trên/dưới (xu hướng chưa đủ rõ hoặc không có mốc nhà cái)</span><span></span><b></b></div>'}
     <div class="mk"><span>Xác suất ứng dụng đã dành cho kết quả này</span><div class="bar"><i data-w="${g.pActual * 100}"></i></div><b>${(g.pActual * 100).toFixed(0)}%</b></div>
     <p class="disc" style="text-align:left">${src}</p></div>`;
 }
@@ -190,10 +198,10 @@ function recordCard(T, rec) {
   if (!rec || !rec.n) return '';
   const pc = v => Math.round(v / rec.n * 100) + '%';
   return `<div class="card"><div class="h"><h2>📋 Thành tích dự đoán</h2><span class="sub">${rec.n} trận gần nhất</span></div>
-    <div class="tiles t2"><div class="tile"><b>${pc(rec.outcome)}</b><span>Đúng kết quả thắng/hòa/thua<br>(${rec.outcome}/${rec.n})</span></div><div class="tile"><b>${rec.ouN ? Math.round(rec.ouOk / rec.ouN * 100) + '%' : '-'}</b><span>Đúng trên/dưới mốc nhà cái (${rec.ouOk}/${rec.ouN})</span></div></div>
+    <div class="tiles t2"><div class="tile"><b>${rec.tipN ? Math.round(rec.tipOk / rec.tipN * 100) + '%' : '-'}</b><span>Đúng kết quả, các trận có gợi ý<br>(${rec.tipOk}/${rec.tipN})</span></div><div class="tile"><b>${rec.ouN ? Math.round(rec.ouOk / rec.ouN * 100) + '%' : '-'}</b><span>Đúng trên/dưới, các trận có gợi ý (${rec.ouOk}/${rec.ouN})</span></div></div>
     <div style="margin-top:8px">${rec.rows.map(({ m, p, g }) => `<div class="row" data-go="match" data-match="${m.id}">${logo(m.opp.logo)}
       <div><div class="nm">Gặp ${esc(m.opp.short)}</div><div class="info">${esc(fmtDate(m.date, { day: '2-digit', month: '2-digit' }))} · Dự đoán ${esc(p.outcome === 'W' ? 'thắng' : p.outcome === 'L' ? 'thua' : 'hòa')} · Thực tế ${m.gf}-${m.ga}${p.source === 'rebuilt' ? ' · tính lại' : ''}</div>${g.ou ? `<div class="info">Mốc ${fmtLine(g.ou.line)}: dự đoán ${ouWord(g.ou.pick)}, thực tế ${g.ou.total} bàn ${g.ou.ok == null ? '➖' : g.ou.ok ? '✅' : '❌'}</div>` : ''}</div>
-      <div class="res" style="background:${BADGE[g.level][1]}33;font-size:12px;min-width:84px">${BADGE[g.level][0]} ${g.outcomeOk ? 'Đúng' : 'Sai'} kết quả</div></div>`).join('')}</div>
+      ${g.tip ? `<div class="res" style="background:${BADGE[g.level][1]}33;font-size:12px;min-width:84px">${BADGE[g.level][0]} ${g.outcomeOk ? 'Đúng' : 'Sai'} kết quả</div>` : '<div class="res" style="background:#94a3b833;font-size:12px;min-width:84px">➖ Không gợi ý</div>'}</div>`).join('')}</div>
     <p class="disc">"Tính lại" = trận diễn ra trước khi có ứng dụng, dự đoán được dựng lại chỉ từ dữ liệu có trước giờ bóng lăn. Từ nay mọi dự đoán được lưu lại trước trận để đối chiếu.</p></div>`;
 }
 const skel = n => Array.from({ length: n }, () => '<div class="skel"></div>').join('');
@@ -256,7 +264,7 @@ async function hydrateHome(tok) {
     if (tok !== renderToken) return; const el = $('#home-last'); if (!el) return;
     const a = analyzeMatch(s, TEAMS[key].id);
     el.innerHTML = `<div class="tiles t4"><div class="tile"><b>${a.poss != null ? a.poss.toFixed(0) + '%' : '-'}</b><span>Kiểm soát</span></div><div class="tile"><b>${a.a.totalShots ?? '-'}</b><span>Cú sút</span></div><div class="tile"><b>${a.xg.toFixed(1)}</b><span>Bàn thắng kỳ vọng</span></div><div class="tile"><b>${a.rating}</b><span>Điểm trận</span></div></div>
-      ${await (async () => { try { const pp = await predictionFor(S.data[key], last), g = gradePrediction(pp, last); return g ? `<div class="ins"><i>🎯</i><div>Dự đoán trước trận: <b>${esc(pickTextFromSnap(TEAMS[key], last.opp, pp))}</b> → ${BADGE[g.level][0]} ${esc(g.label)}${g.ou ? `<br>📏 ${esc(ouText(g.ou))}` : ''}</div></div>` : ''; } catch (e) { return ''; } })()}<div class="sec-title" style="margin-top:14px">📰 Tóm tắt</div>${matchRecap(s, a).slice(0, 3).map(x => `<div class="ins"><i>${x.i}</i><div>${esc(x.t)}</div></div>`).join('')}`;
+      ${await (async () => { try { const pp = await predictionFor(S.data[key], last), g = gradePrediction(pp, last); return g && (g.tip || g.ou) ? `<div class="ins"><i>🎯</i><div>${g.tip ? `Gợi ý trước trận: <b>${esc(pickTextFromSnap(TEAMS[key], last.opp, pp))}</b> → ${BADGE[g.level][0]} ${esc(g.label)}` : ''}${g.tip && g.ou ? '<br>' : ''}${g.ou ? `📏 ${esc(ouText(g.ou))}` : ''}</div></div>` : ''; } catch (e) { return ''; } })()}<div class="sec-title" style="margin-top:14px">📰 Tóm tắt</div>${matchRecap(s, a).slice(0, 3).map(x => `<div class="ins"><i>${x.i}</i><div>${esc(x.t)}</div></div>`).join('')}`;
   }).catch(() => { const el = $('#home-last'); if (el) el.innerHTML = ''; }));
   jobs.push(upcomingItems(false, 6).then(async items => {
     if (tok !== renderToken) return; const el = $('#home-next'); if (!el) return;
@@ -264,7 +272,7 @@ async function hydrateHome(tok) {
     if (tok !== renderToken) return;
     el.querySelector('.skel')?.remove();
     el.insertAdjacentHTML('beforeend', items.map((it, i) => { const p = preds[i];
-      return matchRow(it.m, { team: it.k, showTeam: true }) + (p ? `<div class="mut" style="margin:-6px 0 6px 58px">🔮 ${esc(pickText(TEAMS[it.k], it.m.opp, p.pr))}${p.pr.ou ? ` · ${ouWord(p.pr.ou.pick)} ${fmtLine(p.pr.ou.line)} bàn` : ''}</div>` : ''); }).join('') || '<div class="mut">Chưa có lịch.</div>');
+      return matchRow(it.m, { team: it.k, showTeam: true }) + (p && tipLine(it.k, it.m, p.pr) ? `<div class="mut" style="margin:-6px 0 6px 58px">${tipLine(it.k, it.m, p.pr)}</div>` : ''); }).join('') || '<div class="mut">Chưa có lịch.</div>');
   }).catch(() => { }));
   await Promise.all(jobs);
 }
@@ -343,8 +351,10 @@ async function vMatch(force) {
 
 async function vPredict(force) {
   const seg = `<div class="seg" id="seg-pred"><button data-v="list" class="${S.predMode === 'list' ? 'on' : ''}">Các trận gần nhất</button><button data-v="detail" class="${S.predMode === 'detail' ? 'on' : ''}">Chi tiết ${esc(TEAMS[S.team].short)}</button></div>`;
+  const body = S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force);
+  // attach after the (slow) content is built, so the buttons exist when the listener is added
   setTimeout(() => $('#seg-pred')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.predMode = b.dataset.v; render(); } }));
-  return seg + (S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force));
+  return seg + body;
 }
 
 // All followed teams' coming matches, nearest kick-off first (live matches on top), no duplicates
@@ -357,50 +367,57 @@ async function upcomingItems(force, limit = 12) {
   return items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, limit);
 }
 
-// The 5 most recently finished matches of all followed teams, with what the app predicted and how it turned out
+// The 5 most recent finished matches that had a suggestion, graded on the suggestions only
 async function historyCard(force, n = 5) {
   const ds = await Promise.all(Object.keys(TEAMS).map(k => getData(k, force).then(d => ({ k, d })).catch(() => null)));
   const seen = new Set(); let items = [];
   ds.forEach(x => { if (x) x.d.results.filter(m => m.completed && m.gf != null && !/friendly/i.test(m.leagueSlug) && showMatch(TEAMS[x.k], m)).slice(-3).forEach(m => items.push({ k: x.k, d: x.d, m })); });
   items.sort((a, b) => new Date(b.m.date) - new Date(a.m.date));
-  items = items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, n);
-  const rows = (await pool(items, 3, async it => { try { const p = await predictionFor(it.d, it.m); return p ? { ...it, p, g: gradePrediction(p, it.m) } : null; } catch (e) { return null; } })).filter(r => r && r.g);
+  items = items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, 18);
+  const rows = (await pool(items, 3, async it => { try { const p = await predictionFor(it.d, it.m); return p ? { ...it, p, g: gradePrediction(p, it.m) } : null; } catch (e) { return null; } }))
+    .filter(r => r && r.g && (r.g.tip || r.g.ou)).slice(0, n);
   if (!rows.length) return '';
-  const okN = rows.filter(r => r.g.outcomeOk).length, ouR = rows.filter(r => r.g.ou && r.g.ou.ok != null), ouOk = ouR.filter(r => r.g.ou.ok).length;
-  return `<div class="card" id="pred-history"><div class="h"><h2>📜 Lịch sử dự đoán · ${rows.length} trận gần nhất</h2></div>
-    <div class="tiles t2"><div class="tile"><b>${okN}/${rows.length}</b><span>Đúng kết quả thắng/hòa/thua</span></div><div class="tile"><b>${ouR.length ? ouOk + '/' + ouR.length : '-'}</b><span>Đúng trên/dưới mốc nhà cái</span></div></div>
+  const tR = rows.filter(r => r.g.tip), tOk = tR.filter(r => r.g.outcomeOk).length;
+  const ouR = rows.filter(r => r.g.ou && r.g.ou.ok != null), ouOk = ouR.filter(r => r.g.ou.ok).length;
+  return `<div class="card" id="pred-history"><div class="h"><h2>📜 Lịch sử gợi ý · ${rows.length} trận gần nhất</h2></div>
+    <div class="tiles t2"><div class="tile"><b>${tR.length ? tOk + '/' + tR.length : '-'}</b><span>Gợi ý kết quả đúng</span></div><div class="tile"><b>${ouR.length ? ouOk + '/' + ouR.length : '-'}</b><span>Gợi ý trên/dưới đúng</span></div></div>
     <div style="margin-top:8px">${rows.map(({ k, m, p, g }) => { const T = TEAMS[k], res = m.result === 'W' ? T.short + ' thắng' : m.result === 'L' ? m.opp.short + ' thắng' : 'Hòa';
+      const ok = [g.tip ? g.outcomeOk : null, g.ou ? g.ou.ok : null].filter(v => v != null), allOk = ok.length && ok.every(Boolean), anyOk = ok.some(Boolean);
+      const [ic, col, word] = !ok.length ? ['➖', '#94a3b8', 'Hoàn'] : allOk ? ['✅', '#22c55e', 'Đúng'] : anyOk ? ['🟡', '#f59e0b', 'Đúng một phần'] : ['❌', '#ef4444', 'Sai'];
       return `<div class="row" data-go="match" data-team="${k}" data-match="${m.id}">${logo(m.opp.logo)}
-      <div><div class="nm">${esc(T.short)} gặp ${esc(m.opp.short)}</div><div class="info">${esc(fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit' }))} · ${esc(m.league)}</div>
-      <div class="info">🔮 Dự đoán: ${esc(pickTextFromSnap(T, m.opp, p))} · Thực tế: ${esc(res)} ${m.gf}-${m.ga}${p.source === 'rebuilt' ? ' · tính lại' : ''}</div>
-      ${g.ou ? `<div class="info">📏 Mốc ${fmtLine(g.ou.line)} bàn: dự đoán ${ouWord(g.ou.pick)}, thực tế ${g.ou.total} bàn ${g.ou.ok == null ? '➖ hoàn' : g.ou.ok ? '✅ đúng' : '❌ sai'}</div>` : ''}</div>
-      <div class="res" style="background:${BADGE[g.level][1]}33;font-size:12px;min-width:84px">${BADGE[g.level][0]} ${g.outcomeOk ? 'Đúng' : 'Sai'} kết quả</div></div>`; }).join('')}</div>
-    <p class="disc">Chạm vào một trận để xem phân tích. "Tính lại" = dự đoán được dựng lại chỉ từ dữ liệu có trước giờ bóng lăn (trận diễn ra khi điện thoại chưa mở ứng dụng để lưu dự đoán trước trận).</p></div>`;
+      <div><div class="nm">${esc(T.short)} gặp ${esc(m.opp.short)}</div><div class="info">${esc(fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit' }))} · ${esc(m.league)} · Thực tế: ${esc(T.short)} ${m.gf}-${m.ga} ${esc(m.opp.short)}${p.source === 'rebuilt' ? ' · tính lại' : ''}</div>
+      ${g.tip ? `<div class="info">⭐ Kết quả: ${esc(pickTextFromSnap(T, m.opp, p))} ${g.outcomeOk ? '✅ đúng' : '❌ sai'}</div>` : ''}
+      ${g.ou ? `<div class="info">⭐ Mốc ${fmtLine(g.ou.line)} bàn: ${ouWord(g.ou.pick)}, thực tế ${g.ou.total} bàn ${g.ou.ok == null ? '➖ hoàn' : g.ou.ok ? '✅ đúng' : '❌ sai'}</div>` : ''}</div>
+      <div class="res" style="background:${col}33;font-size:12px;min-width:84px">${ic} ${word}</div></div>`; }).join('')}</div>
+    <p class="disc">Chỉ tính các gợi ý đạt chuẩn. Chạm vào một trận để xem phân tích. "Tính lại" = dự đoán được dựng lại chỉ từ dữ liệu có trước giờ bóng lăn (trận diễn ra khi điện thoại chưa mở ứng dụng để lưu dự đoán trước trận).</p></div>`;
 }
+
+const TIP_RULES = `Chỉ gợi ý khi trong lịch sử loại trận đó đoán đúng trên 60% (kiểm tra trên khoảng 400 trận ở 5 giải hàng đầu châu Âu): <b>kết quả thắng/hòa/thua</b> khi xác suất từ 55% trở lên (đúng ${TIP_ACC.outcome}%), <b>trên/dưới</b> khi nhà cái nghiêng từ 56% trở lên về một phía và ứng dụng cùng ý (đúng ${TIP_ACC.ou}%).`;
 
 async function vPredictList(force) {
   const keys = Object.keys(TEAMS);
-  let items = (await upcomingItems(force, 12)).filter(it => it.m.state === 'pre');
-  if (!items.length) return '<div class="card empty">Chưa có trận sắp tới.</div>' + await historyCard(force).catch(() => '');
-  const [preds, hist] = await Promise.all([pool(items, 3, it => getPrediction(it.k, it.m)), historyCard(force).catch(() => '')]);
-  let h = `<div class="mut" style="margin:4px 4px 0">Các trận sắp diễn ra của ${keys.length} đội đang theo dõi, xếp theo giờ bóng lăn gần nhất. Chạm vào một trận để xem phân tích chi tiết.${hist ? ' <a href="#pred-history" style="color:var(--acc)">📜 Xem lịch sử dự đoán ↓</a>' : ''}</div>`;
+  const all = (await upcomingItems(force, 40)).filter(it => it.m.state === 'pre');
+  const [preds, hist] = await Promise.all([pool(all, 4, it => getPrediction(it.k, it.m).catch(() => null)), historyCard(force).catch(() => '')]);
+  const items = all.map((it, i) => ({ ...it, p: preds[i] })).filter(it => it.p && hasTip(it.p.pr)).slice(0, 15);
+  let h = `<div class="mut" style="margin:4px 4px 0">⭐ ${items.length} trận đạt chuẩn gợi ý trong ${all.length} trận sắp tới của ${keys.length} đội, xếp theo giờ bóng lăn. ${TIP_RULES} Các trận khác vẫn xem được ở tab Lịch.${hist ? ' <a href="#pred-history" style="color:var(--acc)">📜 Xem lịch sử gợi ý ↓</a>' : ''}</div>`;
+  if (!items.length) h += '<div class="card empty">Chưa có trận sắp tới nào đạt chuẩn gợi ý.</div>';
   let day = '';
-  items.forEach((it, i) => {
-    const p = preds[i], m = it.m, T = TEAMS[it.k];
+  items.forEach(it => {
+    const pr = it.p.pr, m = it.m, T = TEAMS[it.k];
     const d = fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit' });
     if (d !== day) { h += `<div class="day-title">${esc(d)}</div>`; day = d; }
     const H = m.isHome ? m.me : m.opp, A = m.isHome ? m.opp : m.me;
     const vars = `--c1:${it.k === 'miami' ? '#e8649b' : T.c1};--c2:${it.k === 'miami' ? '#1c1c24' : T.c2};--acc:${it.k === 'miami' ? '#ffb6d3' : T.acc}`;
+    const top = Math.max(pr.fin.W, pr.fin.D, pr.fin.L), ouP = pr.ou ? (pr.ou.pick === 'over' ? pr.ou.pOver : pr.ou.pUnder) : 0;
     h += `<div class="card pick-card" style="${vars}" data-go="predict" data-team="${it.k}" data-predict="${m.id}" data-mode="detail">
       <div class="h" style="margin:0"><span class="chip">⏰ ${esc(new Date(m.date).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))}</span><span class="chip">${esc(m.league)}</span></div>
       <div class="vs"><div class="t">${logo(H.logo)}${esc(H.short)}</div><div class="mid">GẶP</div><div class="t">${logo(A.logo)}${esc(A.short)}</div></div>
-      ${p ? `<div class="meta" style="font-size:16px;font-weight:800;margin:4px 0 2px">🔮 ${esc(pickText(T, m.opp, p.pr))}</div>${probBar(p.pr.fin, T, m.opp)}
-      ${p.pr.ou ? `<div class="meta">📏 Mốc nhà cái ${fmtLine(p.pr.ou.line)} bàn: dự đoán <b>${ouWord(p.pr.ou.pick)}</b> (${((p.pr.ou.pick === 'over' ? p.pr.ou.pOver : p.pr.ou.pUnder) * 100).toFixed(0)}%)</div>` : ''}
-      <div class="meta">Độ tin cậy ${p.pr.conf}%</div>` : '<div class="mut">Chưa tính được dự đoán.</div>'}
-      ${T.note ? `<div class="mut" style="margin-top:8px">⭐ ${esc(T.short)}: ${esc(T.note)}</div>` : ''}</div>`;
+      ${outcomeStrong(pr.fin) ? `<div class="meta" style="font-size:16px;font-weight:800;margin:4px 0 2px">⭐ ${esc(pickText(T, m.opp, pr))} <span class="mut" style="font-size:12px;font-weight:600">(${(top * 100).toFixed(0)}%)</span></div>${probBar(pr.fin, T, m.opp)}` : ''}
+      ${ouTip(pr.ou) ? `<div class="meta" style="font-weight:700">⭐ ${ouWord(pr.ou.pick)} ${fmtLine(pr.ou.line)} bàn <span class="mut" style="font-weight:600">(nhà cái ${((pr.ou.pick === 'over' ? pr.ou.mkOver : 1 - pr.ou.mkOver) * 100).toFixed(0)}% · ứng dụng ${(ouP * 100).toFixed(0)}%)</span></div>` : ''}
+      ${T.note ? `<div class="mut" style="margin-top:8px">${esc(T.short)}: ${esc(T.note)}</div>` : ''}</div>`;
   });
   h += hist;
-  h += `<p class="disc">Các đội ngoài Barça và Miami được chọn bằng cách chạy thử mô hình của ứng dụng trên 50 đội đứng đầu 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp): Bournemouth, PSG, Como, Marseille, Real Madrid (thêm ngày 03/12/2026), Lazio, Roma và RB Leipzig (thêm ngày 04/12/2026) là những đội mô hình dự đoán đúng kết quả nhiều nhất ở 10 trận gần nhất, đồng thời có phong độ ổn định. Với các đội này, chỉ hiện các trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu 10 trận còn nhỏ, chỉ mang tính tham khảo.</p>`;
+  h += `<p class="disc">Các đội ngoài Barça và Miami được chọn bằng cách chạy thử mô hình trên 50 đội đứng đầu 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp), lấy những đội có tỉ lệ đoán đúng cao: Bournemouth, PSG, Como, Marseille, Real Madrid (03/12/2026), Lazio, Roma, RB Leipzig (04/12/2026), Atlético Madrid, Inter, Juventus, Bayern, Liverpool, Leverkusen, Dortmund (09/12/2026). Với các đội này chỉ hiện trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu kiểm tra còn nhỏ, chỉ mang tính tham khảo.</p>`;
   return h;
 }
 
@@ -416,7 +433,7 @@ async function vPredictDetail(force) {
   let h = `<select class="sel" id="sel-pred">${ups.map(x => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''}>${esc(fmtDate(x.date, { day: '2-digit', month: '2-digit' }))} · Gặp ${esc(x.opp.short)} (${x.isHome ? 'sân nhà' : 'sân khách'}) · ${esc(x.league)}</option>`).join('')}</select>`;
   h += `<div class="card hero"><span class="shine"></span><div style="display:flex;justify-content:space-between"><span class="chip">🔮 DỰ ĐOÁN</span><span class="chip">${esc(m.league)}</span></div>
     <div class="vs"><div class="t">${logo(H.logo)}${esc(H.short)}</div><div class="score">${m.isHome ? pr.pick.i : pr.pick.j} - ${m.isHome ? pr.pick.j : pr.pick.i}<small>Tỉ số dự đoán</small></div><div class="t">${logo(A.logo)}${esc(A.short)}</div></div>
-    <div class="meta" style="font-size:15px;font-weight:800">🔮 ${esc(pickText(T, opp, pr))}</div><div class="meta">Bàn thắng kỳ vọng: ${esc(H.short)} ${(m.isHome ? pr.lMe : pr.lOp).toFixed(1)} – ${(m.isHome ? pr.lOp : pr.lMe).toFixed(1)} ${esc(A.short)}</div>${countdownHTML(m.date)}<div class="meta">📅 ${esc(fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} · 📍 ${esc(m.venue || '—')}</div></div>`;
+    <div class="meta" style="font-size:15px;font-weight:800">🔮 ${esc(pickText(T, opp, pr))}</div><div class="meta">${outcomeStrong(pr.fin) ? `⭐ Đạt chuẩn gợi ý: trong lịch sử, loại trận này đoán đúng ${TIP_ACC.outcome}%` : 'Chưa đạt chuẩn gợi ý (xác suất dưới 55%), chỉ để tham khảo'}</div><div class="meta">Bàn thắng kỳ vọng: ${esc(H.short)} ${(m.isHome ? pr.lMe : pr.lOp).toFixed(1)} – ${(m.isHome ? pr.lOp : pr.lMe).toFixed(1)} ${esc(A.short)}</div>${countdownHTML(m.date)}<div class="meta">📅 ${esc(fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} · 📍 ${esc(m.venue || '—')}</div></div>`;
   h += `<div class="card"><div class="h"><h2>Xác suất kết quả</h2><span class="sub">Độ tin cậy ${pr.conf}%</span></div>${probBar(pr.fin, T, opp)}
     <div style="margin-top:14px">
     <div class="sec-title" style="margin:4px 0">Hai nguồn đã được kết hợp (thắng / hòa / thua)</div><div class="mk"><span>Mô hình thống kê</span><span class="mut">${P(pr.model.W)} / ${P(pr.model.D)} / ${P(pr.model.L)}</span><b></b></div>
@@ -431,7 +448,7 @@ async function vPredictDetail(force) {
     <div class="legend"><span>Hàng: bàn của ${esc(T.short)} · Cột: bàn của ${esc(opp.short)} · đơn vị %</span></div></div>`;
   const mk = (l, v) => `<div class="mk"><span>${l}</span><div class="bar"><i data-w="${v * 100}"></i></div><b>${P(v)}</b></div>`;
   h += `<div class="card"><div class="h"><h2>Thị trường bàn thắng</h2>${odds && odds.ou ? `<span class="sub">Mốc số bàn của nhà cái: ${fmtLine(odds.ou)}</span>` : ''}</div>
-    ${pr.ou ? `<div class="ins" style="border:0"><i>📏</i><div>Mốc trên/dưới của nhà cái: <b>${fmtLine(pr.ou.line)} bàn</b>. Ứng dụng dự đoán: <b>${ouWord(pr.ou.pick)} ${fmtLine(pr.ou.line)} bàn</b> (trên ${(pr.ou.pOver * 100).toFixed(0)}% · dưới ${(pr.ou.pUnder * 100).toFixed(0)}%${pr.ou.pPush > 0.005 ? ` · bằng mốc ${(pr.ou.pPush * 100).toFixed(0)}%` : ''})${pr.ou.mkOver != null ? `. Nhà cái nghiêng về ${pr.ou.mkOver >= 0.5 ? 'trên' : 'dưới'} (trên ${(pr.ou.mkOver * 100).toFixed(0)}%)` : ''}.</div></div>` : ''}
+    ${ouTip(pr.ou) ? `<div class="ins" style="border:0"><i>⭐</i><div>Gợi ý trên/dưới mốc nhà cái <b>${fmtLine(pr.ou.line)} bàn</b>: <b>${ouWord(pr.ou.pick)} ${fmtLine(pr.ou.line)} bàn</b> (trên ${(pr.ou.pOver * 100).toFixed(0)}% · dưới ${(pr.ou.pUnder * 100).toFixed(0)}%${pr.ou.pPush > 0.005 ? ` · bằng mốc ${(pr.ou.pPush * 100).toFixed(0)}%` : ''})${pr.ou.mkOver != null ? `. Nhà cái nghiêng về ${pr.ou.mkOver >= 0.5 ? 'trên' : 'dưới'} (trên ${(pr.ou.mkOver * 100).toFixed(0)}%)` : ''}.</div></div>` : pr.ou ? `<div class="ins" style="border:0"><i>📏</i><div>Mốc trên/dưới của nhà cái: ${fmtLine(pr.ou.line)} bàn. Không gợi ý trên/dưới cho trận này vì xu hướng chưa đủ rõ: ứng dụng chỉ gợi ý ở những trận mà trong lịch sử cách chọn này đúng trên 60%.</div></div>` : ''}
     ${mk('Trên 1,5 bàn', pr.o15)}${mk('Trên 2,5 bàn', pr.o25)}${mk('Trên 3,5 bàn', pr.o35)}${mk('Cả hai đội ghi bàn', pr.btts)}${mk(esc(T.short) + ' sạch lưới', pr.csMe)}${mk(esc(opp.short) + ' sạch lưới', pr.csOp)}</div>`;
   const nz = (v, lo, hi) => (v - lo) / (hi - lo);
   const axes = ['Tấn công', 'Phòng ngự', 'Phong độ', 'Sân bãi', 'Ổn định'];

@@ -19,6 +19,20 @@ const TEAMS = {
            c1: '#2faee0', c2: '#0b2d5c', acc: '#ffffff', note: 'Dự đoán đúng 9/10 trận, 2,1 điểm/trận' },
   realmadrid: { key: 'realmadrid', id: '86', name: 'Real Madrid', short: 'Real Madrid', leagues: ['esp.1'], bigOnly: true,
            c1: '#00529f', c2: '#1a1a2e', acc: '#febe10', note: 'Dự đoán đúng 9/10 trận, 2,7 điểm/trận' },
+  atletico: { key: 'atletico', id: '1068', name: 'Atlético Madrid', short: 'Atlético', leagues: ['esp.1'], bigOnly: true,
+           c1: '#cb3524', c2: '#272e61', acc: '#ffffff', note: 'Gợi ý đúng 9/10 lần (kết quả 5/5, trên/dưới 4/5)' },
+  inter: { key: 'inter', id: '110', name: 'Inter Milan', short: 'Inter', leagues: ['ita.1'], bigOnly: true,
+           c1: '#0068a8', c2: '#0b0b0b', acc: '#ffd200', note: 'Gợi ý đúng 8/10 lần (kết quả 5/7, trên/dưới 3/3)' },
+  juventus: { key: 'juventus', id: '111', name: 'Juventus', short: 'Juventus', leagues: ['ita.1'], bigOnly: true,
+           c1: '#3a3a3a', c2: '#0b0b0b', acc: '#ffffff', note: 'Gợi ý đúng 8/9 lần (kết quả 5/5, trên/dưới 3/4)' },
+  bayern: { key: 'bayern', id: '132', name: 'Bayern Munich', short: 'Bayern', leagues: ['ger.1'], bigOnly: true,
+           c1: '#dc052d', c2: '#0a3a7a', acc: '#ffffff', note: 'Gợi ý đúng 7/10 lần (kết quả 5/8, trên/dưới 2/2)' },
+  liverpool: { key: 'liverpool', id: '364', name: 'Liverpool', short: 'Liverpool', leagues: ['eng.1'], bigOnly: true,
+           c1: '#c8102e', c2: '#3b0a12', acc: '#00b2a9', note: 'Gợi ý đúng 7/10 lần (kết quả 3/5, trên/dưới 4/5)' },
+  leverkusen: { key: 'leverkusen', id: '131', name: 'Bayer Leverkusen', short: 'Leverkusen', leagues: ['ger.1'], bigOnly: true,
+           c1: '#e32221', c2: '#141414', acc: '#f5d40f', note: 'Gợi ý đúng 7/10 lần (kết quả 3/6, trên/dưới 4/4)' },
+  dortmund: { key: 'dortmund', id: '124', name: 'Borussia Dortmund', short: 'Dortmund', leagues: ['ger.1'], bigOnly: true,
+           c1: '#fde100', c2: '#1a1a1a', acc: '#fde100', note: 'Gợi ý đúng 6/8 lần (kết quả 5/6, trên/dưới 1/2)' },
   lazio: { key: 'lazio', id: '112', name: 'Lazio', short: 'Lazio', leagues: ['ita.1'], bigOnly: true,
            c1: '#5bc2e7', c2: '#0b2a4a', acc: '#ffffff', note: 'Dự đoán đúng 7/10 trận, 2,6 điểm/trận, bất bại 10 trận' },
   roma: { key: 'roma', id: '104', name: 'AS Roma', short: 'Roma', leagues: ['ita.1'], bigOnly: true,
@@ -469,7 +483,10 @@ async function quickPick(key, sched, m) {
     let odds = null; try { odds = (await loadSummary(m.id, true)).odds; } catch (e) { }
     const pr = predict(form(off(sched.results)), form(off(oppS.results)), m.isHome, odds, m.isHome);
     await savePrediction(m, pr);
-    return `\n🔮 Dự đoán: ${pickText(T, m.opp, pr)}${pr.ou ? ` · Mốc nhà cái ${fmtLine(pr.ou.line)} bàn: ${ouWord(pr.ou.pick)} (${((pr.ou.pick === 'over' ? pr.ou.pOver : pr.ou.pUnder) * 100).toFixed(0)}%)` : ''} (${T.short} thắng ${(pr.fin.W * 100).toFixed(0)}%, hòa ${(pr.fin.D * 100).toFixed(0)}%, thua ${(pr.fin.L * 100).toFixed(0)}%)`;
+    const tips = [];
+    if (outcomeStrong(pr.fin)) tips.push(`${pickText(T, m.opp, pr)} (${(Math.max(pr.fin.W, pr.fin.D, pr.fin.L) * 100).toFixed(0)}%)`);
+    if (ouTip(pr.ou)) tips.push(`${ouWord(pr.ou.pick)} ${fmtLine(pr.ou.line)} bàn`);
+    return tips.length ? `\n⭐ Gợi ý: ${tips.join(' · ')}` : '\n🔮 Trận khó đoán, ứng dụng không đưa gợi ý.';
   } catch (e) { return ''; }
 }
 
@@ -510,12 +527,12 @@ function gradePrediction(p, m) {
   const level = outcomeOk ? 'ok' : 'miss';
   const label = outcomeOk ? 'Đúng kết quả' : 'Sai kết quả';
   let ou = null;
-  if (p.ou) {
+  if (ouStrong(p.ou)) {
     const t = m.gf + m.ga, actual = t > p.ou.line ? 'over' : t < p.ou.line ? 'under' : 'push';
     ou = { line: p.ou.line, pick: p.ou.pick, actual, total: t, ok: actual === 'push' ? null : actual === p.ou.pick,
            prob: p.ou.pick === 'over' ? p.ou.pOver : p.ou.pUnder, mkOver: p.ou.mkOver };
   }
-  return { exact, outcomeOk, gdOk, totalOk, pActual, inTop3, level, label, ou };
+  return { exact, outcomeOk, gdOk, totalOk, pActual, inTop3, level, label, ou, tip: outcomeStrong(p) };
 }
 async function predictionRecord(sched, n = 10) {
   const recent = sched.results.filter(x => !/friendly/i.test(x.leagueSlug)).slice(-n).reverse();
@@ -524,8 +541,21 @@ async function predictionRecord(sched, n = 10) {
   const cnt = f => ok.filter(r => r.g && r.g[f]).length;
   const ouRows = ok.filter(r => r.g && r.g.ou && r.g.ou.ok != null);
   return { rows: ok, n: ok.length, outcome: cnt('outcomeOk'), exact: cnt('exact'), gd: cnt('gdOk'), top3: cnt('inTop3'), total: cnt('totalOk'),
-           ouN: ouRows.length, ouOk: ouRows.filter(r => r.g.ou.ok).length };
+           ouN: ouRows.length, ouOk: ouRows.filter(r => r.g.ou.ok).length,
+           tipN: ok.filter(r => r.g && r.g.tip).length, tipOk: ok.filter(r => r.g && r.g.tip && r.g.outcomeOk).length };
 }
+// Over/under is only suggested when history says it is worth it: the bookmaker leans at least 56% to one side
+// and the app agrees. Backtest on 392 big-league matches: 62.6% correct (63% / 62% in the older / newer half),
+// against 55.6% when every match gets a suggestion.
+const OU_MIN_LEAN = 0.06;
+const ouStrong = o => !!(o && o.mkOver != null && Math.abs(o.mkOver - 0.5) >= OU_MIN_LEAN && (o.mkOver >= 0.5 ? 'over' : 'under') === o.pick);
+const ouTip = o => ouStrong(o) ? o : null;
+// Win/draw/loss is only suggested when the predicted outcome has at least 55% probability.
+// Backtest on 400 big-league matches: 64.1% correct (66% / 63% in the older / newer half), against 54.5% for every match.
+const OUTCOME_MIN = 0.55;
+const outcomeStrong = f => !!f && Math.max(f.W, f.D, f.L) >= OUTCOME_MIN; // works on pr.fin and on saved snapshots
+const hasTip = pr => outcomeStrong(pr.fin) || ouStrong(pr.ou);
+const TIP_ACC = { outcome: 64, ou: 63 };
 const ouWord = k => k === 'over' ? 'Trên' : k === 'under' ? 'Dưới' : 'Bằng mốc (hoàn)';
 const fmtLine = v => String(v).replace('.', ',');
 function ouText(o) { return o ? `Mốc nhà cái ${fmtLine(o.line)} bàn: dự đoán ${ouWord(o.pick)}, thực tế ${o.total} bàn (${ouWord(o.actual).toLowerCase()}) → ${o.ok == null ? '➖ hoàn' : o.ok ? '✅ đúng' : '❌ sai'}` : ''; }
@@ -568,7 +598,7 @@ async function checkAndNotify(show, { force = false } = {}) {
       } catch (e) { }
       try {
         const p = await predictionFor(s, last), g = gradePrediction(p, last);
-        if (g) body += `\n🎯 Dự đoán trước trận: ${pickTextFromSnap(T, last.opp, p)} → ${g.outcomeOk ? '✅' : '❌'} ${g.label}`;
+        if (g && g.tip) body += `\n🎯 Gợi ý trước trận: ${pickTextFromSnap(T, last.opp, p)} → ${g.outcomeOk ? '✅' : '❌'} ${g.label}`;
         if (g && g.ou) body += `\n📏 ${ouText(g.ou)}`;
       } catch (e) { }
       if (next) body += `\n📅 Trận tới: gặp ${next.opp.short} (${next.isHome ? 'sân nhà' : 'sân khách'}) · ${fmtDate(next.date)}`;
