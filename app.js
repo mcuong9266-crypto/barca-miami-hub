@@ -14,15 +14,24 @@ let renderToken = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
 
 /* ---------------- theme & nav ---------------- */
+// On the Schedule and Prediction tabs the team bar is the filter: "Tất cả đội" or one team.
+// The other tabs are about one team, so the "Tất cả đội" chip is hidden there.
+const ALL_TABS = ['schedule', 'predict'];
+const allMode = () => (S.tab === 'schedule' && S.schedTeams === 'both') || (S.tab === 'predict' && S.predMode === 'list');
 function buildSwitch() {
-  $('#team-switch').innerHTML = Object.values(TEAMS).map(T => `<button data-team="${T.key}"><img src="${teamLogo(T)}" alt="" onerror="this.style.visibility='hidden'">${esc(T.short)}</button>`).join('');
+  $('#team-switch').innerHTML = `<button data-team="all" class="all-chip"><span class="all-ic">🌐</span>Tất cả đội</button>` + Object.values(TEAMS).map(T => `<button data-team="${T.key}"><img src="${teamLogo(T)}" alt="" onerror="this.style.visibility='hidden'">${esc(T.short)}</button>`).join('');
 }
 function applyTheme() {
   const T = TEAMS[S.team], r = document.documentElement.style;
   r.setProperty('--c1', T.c1); r.setProperty('--c2', T.c2); r.setProperty('--acc', T.acc);
   if (S.team === 'miami') { r.setProperty('--c1', '#e8649b'); r.setProperty('--c2', '#1c1c24'); r.setProperty('--acc', '#ffb6d3'); }
   $('#team-switch').dataset.on = S.team;
-  document.querySelectorAll('#team-switch button').forEach(b => { b.classList.toggle('on', b.dataset.team === S.team); if (b.dataset.team === S.team) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); });
+  const cur = ALL_TABS.includes(S.tab) && allMode() ? 'all' : S.team;
+  document.querySelectorAll('#team-switch button').forEach(b => {
+    if (b.dataset.team === 'all') b.hidden = !ALL_TABS.includes(S.tab);
+    b.classList.toggle('on', b.dataset.team === cur);
+    if (b.dataset.team === cur) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  });
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
 }
 function go(tab, opts = {}) {
@@ -31,7 +40,15 @@ function go(tab, opts = {}) {
   if (opts.predict) S.sel.predict = opts.predict;
   S.tab = tab; applyTheme(); window.scrollTo({ top: 0, behavior: 'smooth' }); render();
 }
-$('#team-switch').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.team === S.team) return; S.sel = { match: null, predict: null }; go(S.tab, { team: b.dataset.team }); });
+$('#team-switch').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = b.dataset.team, all = t === 'all';
+  if (S.tab === 'schedule') S.schedTeams = all ? 'both' : 'one';
+  if (S.tab === 'predict') S.predMode = all ? 'list' : 'detail';
+  if (all) return go(S.tab);
+  if (t !== S.team) S.sel = { match: null, predict: null };
+  go(S.tab, { team: t });
+});
 $('#tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
 view.addEventListener('click', e => {
   const a = e.target.closest('[data-go]'); if (!a) return;
@@ -94,9 +111,9 @@ function matchRow(m, { team, showTeam } = {}) {
   const right = m.completed ? `<div class="res ${m.result}">${m.gf}-${m.ga}${m.me.pen != null ? `<div style="font-size:10px">luân lưu ${m.me.pen}-${m.opp.pen}</div>` : ''}</div>`
     : m.state === 'in' ? `<div class="res up" style="color:#fca5a5">● ${esc(m.clock)}<br>${m.liveGf ?? 0}-${m.liveGa ?? 0}</div>`
       : `<div class="res up">${new Date(m.date).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div>`;
-  const tab = m.completed ? 'match' : 'predict', attr = m.completed ? `data-match="${m.id}"` : `data-predict="${m.id}"`;
+  const tab = m.completed ? 'match' : 'predict', attr = m.completed ? `data-match="${m.id}"` : `data-predict="${m.id}" data-mode="detail"`;
   return `<div class="row" data-go="${tab}" data-team="${key}" ${attr}>
-    ${logo(m.opp.logo)}
+    ${showTeam ? `<div class="duo">${logo(teamLogo(T))}${logo(m.opp.logo)}</div>` : logo(m.opp.logo)}
     <div><div class="nm">${showTeam ? `<span class="tbadge" style="background:${T.c1}"></span>${esc(T.short)} gặp ` : 'Gặp '}${esc(m.opp.short)}</div>
     <div class="info">${esc(fmtDate(m.date))} · ${esc(m.league)} · ${m.isHome ? '🏠 Sân nhà' : '✈️ Sân khách'}</div></div>
     ${right}</div>`;
@@ -283,9 +300,10 @@ async function vSchedule(force) {
   let list = [];
   ds.forEach(x => { if (!x) return; const src = S.schedMode === 'up' ? x.d.upcoming : x.d.results.slice().reverse(); list.push(...src.filter(m => showMatch(TEAMS[x.k], m)).map(m => ({ m, k: x.k }))); });
   list.sort((a, b) => S.schedMode === 'up' ? new Date(a.m.date) - new Date(b.m.date) : new Date(b.m.date) - new Date(a.m.date));
+  { const seen = new Set(); list = list.filter(x => !seen.has(x.m.id) && seen.add(x.m.id)); } // two followed teams meeting = one row
   if (S.schedMode === 'res') list = list.slice(0, 40);
   let h = `<div class="seg" id="seg-mode"><button data-v="up" class="${S.schedMode === 'up' ? 'on' : ''}">Sắp tới</button><button data-v="res" class="${S.schedMode === 'res' ? 'on' : ''}">Kết quả</button></div>
-  <div class="seg" id="seg-team"><button data-v="both" class="${S.schedTeams === 'both' ? 'on' : ''}">Tất cả đội</button><button data-v="one" class="${S.schedTeams === 'one' ? 'on' : ''}">Chỉ ${esc(TEAMS[S.team].short)}</button></div>`;
+  <div class="mut" style="margin:0 4px 8px">${S.schedTeams === 'both' ? `Đang xem lịch của cả ${Object.keys(TEAMS).length} đội. Chọn một đội ở thanh phía trên để chỉ xem đội đó.` : `Đang xem lịch của ${esc(TEAMS[S.team].short)}. Chọn "🌐 Tất cả đội" ở thanh phía trên để xem mọi đội.`}</div>`;
   let cur = '', body = '';
   for (const { m, k } of list) {
     const mo = new Date(m.date).toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' });
@@ -296,7 +314,6 @@ async function vSchedule(force) {
   h += body || '<div class="card empty">Không có trận nào.</div>';
   setTimeout(() => {
     $('#seg-mode')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.schedMode = b.dataset.v; render(); } });
-    $('#seg-team')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.schedTeams = b.dataset.v; render(); } });
   });
   return h;
 }
@@ -350,11 +367,7 @@ async function vMatch(force) {
 }
 
 async function vPredict(force) {
-  const seg = `<div class="seg" id="seg-pred"><button data-v="list" class="${S.predMode === 'list' ? 'on' : ''}">Các trận gần nhất</button><button data-v="detail" class="${S.predMode === 'detail' ? 'on' : ''}">Chi tiết ${esc(TEAMS[S.team].short)}</button></div>`;
-  const body = S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force);
-  // attach after the (slow) content is built, so the buttons exist when the listener is added
-  setTimeout(() => $('#seg-pred')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.predMode = b.dataset.v; render(); } }));
-  return seg + body;
+  return S.predMode === 'list' ? await vPredictList(force) : await vPredictDetail(force);
 }
 
 // All followed teams' coming matches, nearest kick-off first (live matches on top), no duplicates
