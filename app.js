@@ -357,12 +357,33 @@ async function upcomingItems(force, limit = 12) {
   return items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, limit);
 }
 
+// The 5 most recently finished matches of all followed teams, with what the app predicted and how it turned out
+async function historyCard(force, n = 5) {
+  const ds = await Promise.all(Object.keys(TEAMS).map(k => getData(k, force).then(d => ({ k, d })).catch(() => null)));
+  const seen = new Set(); let items = [];
+  ds.forEach(x => { if (x) x.d.results.filter(m => m.completed && m.gf != null && !/friendly/i.test(m.leagueSlug) && showMatch(TEAMS[x.k], m)).slice(-3).forEach(m => items.push({ k: x.k, d: x.d, m })); });
+  items.sort((a, b) => new Date(b.m.date) - new Date(a.m.date));
+  items = items.filter(it => !seen.has(it.m.id) && seen.add(it.m.id)).slice(0, n);
+  const rows = (await pool(items, 3, async it => { try { const p = await predictionFor(it.d, it.m); return p ? { ...it, p, g: gradePrediction(p, it.m) } : null; } catch (e) { return null; } })).filter(r => r && r.g);
+  if (!rows.length) return '';
+  const okN = rows.filter(r => r.g.outcomeOk).length, ouR = rows.filter(r => r.g.ou && r.g.ou.ok != null), ouOk = ouR.filter(r => r.g.ou.ok).length;
+  return `<div class="card" id="pred-history"><div class="h"><h2>📜 Lịch sử dự đoán · ${rows.length} trận gần nhất</h2></div>
+    <div class="tiles t2"><div class="tile"><b>${okN}/${rows.length}</b><span>Đúng kết quả thắng/hòa/thua</span></div><div class="tile"><b>${ouR.length ? ouOk + '/' + ouR.length : '-'}</b><span>Đúng trên/dưới mốc nhà cái</span></div></div>
+    <div style="margin-top:8px">${rows.map(({ k, m, p, g }) => { const T = TEAMS[k], res = m.result === 'W' ? T.short + ' thắng' : m.result === 'L' ? m.opp.short + ' thắng' : 'Hòa';
+      return `<div class="row" data-go="match" data-team="${k}" data-match="${m.id}">${logo(m.opp.logo)}
+      <div><div class="nm">${esc(T.short)} gặp ${esc(m.opp.short)}</div><div class="info">${esc(fmtDate(m.date, { weekday: 'long', day: '2-digit', month: '2-digit' }))} · ${esc(m.league)}</div>
+      <div class="info">🔮 Dự đoán: ${esc(pickTextFromSnap(T, m.opp, p))} · Thực tế: ${esc(res)} ${m.gf}-${m.ga}${p.source === 'rebuilt' ? ' · tính lại' : ''}</div>
+      ${g.ou ? `<div class="info">📏 Mốc ${fmtLine(g.ou.line)} bàn: dự đoán ${ouWord(g.ou.pick)}, thực tế ${g.ou.total} bàn ${g.ou.ok == null ? '➖ hoàn' : g.ou.ok ? '✅ đúng' : '❌ sai'}</div>` : ''}</div>
+      <div class="res" style="background:${BADGE[g.level][1]}33;font-size:12px;min-width:84px">${BADGE[g.level][0]} ${g.outcomeOk ? 'Đúng' : 'Sai'} kết quả</div></div>`; }).join('')}</div>
+    <p class="disc">Chạm vào một trận để xem phân tích. "Tính lại" = dự đoán được dựng lại chỉ từ dữ liệu có trước giờ bóng lăn (trận diễn ra khi điện thoại chưa mở ứng dụng để lưu dự đoán trước trận).</p></div>`;
+}
+
 async function vPredictList(force) {
   const keys = Object.keys(TEAMS);
   let items = (await upcomingItems(force, 12)).filter(it => it.m.state === 'pre');
-  if (!items.length) return '<div class="card empty">Chưa có trận sắp tới.</div>';
-  const preds = await pool(items, 3, it => getPrediction(it.k, it.m));
-  let h = `<div class="mut" style="margin:4px 4px 0">Các trận sắp diễn ra của ${keys.length} đội đang theo dõi, xếp theo giờ bóng lăn gần nhất. Chạm vào một trận để xem phân tích chi tiết.</div>`;
+  if (!items.length) return '<div class="card empty">Chưa có trận sắp tới.</div>' + await historyCard(force).catch(() => '');
+  const [preds, hist] = await Promise.all([pool(items, 3, it => getPrediction(it.k, it.m)), historyCard(force).catch(() => '')]);
+  let h = `<div class="mut" style="margin:4px 4px 0">Các trận sắp diễn ra của ${keys.length} đội đang theo dõi, xếp theo giờ bóng lăn gần nhất. Chạm vào một trận để xem phân tích chi tiết.${hist ? ' <a href="#pred-history" style="color:var(--acc)">📜 Xem lịch sử dự đoán ↓</a>' : ''}</div>`;
   let day = '';
   items.forEach((it, i) => {
     const p = preds[i], m = it.m, T = TEAMS[it.k];
@@ -378,6 +399,7 @@ async function vPredictList(force) {
       <div class="meta">Độ tin cậy ${p.pr.conf}%</div>` : '<div class="mut">Chưa tính được dự đoán.</div>'}
       ${T.note ? `<div class="mut" style="margin-top:8px">⭐ ${esc(T.short)}: ${esc(T.note)}</div>` : ''}</div>`;
   });
+  h += hist;
   h += `<p class="disc">Các đội ngoài Barça và Miami được chọn bằng cách chạy thử mô hình của ứng dụng trên 50 đội đứng đầu 5 giải hàng đầu châu Âu (Anh, Tây Ban Nha, Đức, Ý, Pháp): Bournemouth, PSG, Como, Marseille, Real Madrid (thêm ngày 03/12/2026), Lazio, Roma và RB Leipzig (thêm ngày 04/12/2026) là những đội mô hình dự đoán đúng kết quả nhiều nhất ở 10 trận gần nhất, đồng thời có phong độ ổn định. Với các đội này, chỉ hiện các trận ở 5 giải hàng đầu và cúp châu Âu. Mẫu 10 trận còn nhỏ, chỉ mang tính tham khảo.</p>`;
   return h;
 }
