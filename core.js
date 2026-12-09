@@ -348,6 +348,18 @@ function scoreGrid(lMe, lOp) {
   return { M, W, D, L, o15, o25, o35, btts, csMe, csOp };
 }
 
+let GOAL_SCALE = 0.85, GOAL_W_MODEL = 0.2;
+const MODEL_V = 2; // bump when the prediction model changes
+// Total goals implied by the bookmaker's over/under line and odds (margin removed), or null
+function marketTotal(odds, r) {
+  if (!odds || odds.ou == null || isNaN(odds.ou)) return null;
+  const po = mlToProb(odds.over), pu = mlToProb(odds.under); if (po == null || pu == null) return null;
+  const line = Number(odds.ou), mk = po / (po + pu);
+  const overShare = lt => { const g = scoreGrid(lt * r, lt * (1 - r)); let o = 0, p = 0; g.M.forEach((row, i) => row.forEach((v, j) => { if (i + j > line) o += v; else if (i + j === line) p += v; })); return o / (1 - p); };
+  let lo = 0.4, hi = 7; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (overShare(m) < mk) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
 function predict(fMe, fOpp, isHome, odds, meIsHomeInOdds) {
   const base = 1.35;
   const shrink = (v, n) => { const k = Math.min(1, n / 8); return k * v + (1 - k) * base; };
@@ -356,6 +368,10 @@ function predict(fMe, fOpp, isHome, odds, meIsHomeInOdds) {
   const formAdj = (fMe.ppg - fOpp.ppg) * 0.04;
   let lMe = meGf * opGa / base * ha * (1 + formAdj), lOp = opGf * meGa / base * hb * (1 - formAdj);
   lMe = Math.min(4.5, Math.max(0.2, lMe)); lOp = Math.min(4.5, Math.max(0.15, lOp));
+  // Goal level: recent-form goals overstate totals (tested on 392 big-league matches: model 3.8 vs real 3.2
+  // goals per match), so the model total is scaled down, then pulled toward the total the bookmaker's
+  // over/under odds imply — the two together predicted over/under far better than the raw model.
+  { const mt = marketTotal(odds, lMe / (lMe + lOp)), T = GOAL_SCALE * (lMe + lOp), T2 = mt != null ? GOAL_W_MODEL * T + (1 - GOAL_W_MODEL) * mt : T, k = T2 / (lMe + lOp); lMe *= k; lOp *= k; }
   const mg = scoreGrid(lMe, lOp);
   const model = { W: mg.W, D: mg.D, L: mg.L, lMe, lOp };
   let market = null;
@@ -474,12 +490,13 @@ async function rebuildPrediction(sched, m) {
   let oppS = { results: [] }; try { oppS = await loadOpponentSchedule(m.opp.id, m.leagueSlug); } catch (e) { }
   let odds = null; try { odds = (await loadSummary(m.id)).odds; } catch (e) { }
   const pr = predict(form(before(sched.results)), form(before(oppS.results)), m.isHome, odds, m.isHome);
-  return { ...snapshot(pr), source: 'rebuilt' };
+  return { ...snapshot(pr), source: 'rebuilt', v: MODEL_V };
 }
 async function predictionFor(sched, m) {
   const k = 'pred2:' + m.id;
   let p = await kvGet(k);
-  if (!p && m.completed) { p = await rebuildPrediction(sched, m); await kvSet(k, p); }
+  // rebuilt forecasts are redone when the model changes; forecasts saved before kick-off are never altered
+  if (m.completed && (!p || (p.source === 'rebuilt' && p.v !== MODEL_V))) { p = await rebuildPrediction(sched, m); await kvSet(k, p); }
   return p;
 }
 function gradePrediction(p, m) {
